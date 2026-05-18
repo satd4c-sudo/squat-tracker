@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>スクワットチャレンジ</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+  background: #000;
+  color: #fff;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+/* ===== Screens ===== */
+.screen {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  bottom: calc(60px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: none;
+  background: #000;
+}
+.screen.active { display: block; }
+
+/* ===== Bottom Nav ===== */
+.bottom-nav {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: calc(60px + env(safe-area-inset-bottom));
+  padding-bottom: env(safe-area-inset-bottom);
+  background: rgba(28,28,30,0.96);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-top: 1px solid #2c2c2e;
+  display: flex;
+  z-index: 200;
+}
+.nav-item {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 3px;
+  cursor: pointer; color: #636366;
+  transition: color 0.15s; font-size: 0.6rem; font-weight: 600;
+  user-select: none;
+}
+.nav-item.active { color: #f5a623; }
+.nav-icon { font-size: 1.5rem; line-height: 1; }
+
+/* ===== Page Header ===== */
+.page-header {
+  position: sticky; top: 0;
+  background: rgba(0,0,0,0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 14px 16px 10px;
+  z-index: 10; border-bottom: 1px solid #2c2c2e;
+}
+.page-header h1 {
+  text-align: center; font-size: 1.1rem; font-weight: 700;
+}
+
+/* ===== Calendar Screen ===== */
+.cal-body { padding: 14px 16px 24px; }
+
+.month-summary {
+  display: flex; gap: 8px; margin-bottom: 14px;
+}
+.summary-card {
+  flex: 1; background: #1c1c1e; border: 1px solid #2c2c2e;
+  border-radius: 12px; padding: 12px 8px; text-align: center;
+}
+.summary-label { font-size: 0.62rem; color: #8e8e93; margin-bottom: 4px; }
+.summary-value { font-size: 1.45rem; font-weight: 700; color: #fff; }
+.summary-unit  { font-size: 0.62rem; color: #8e8e93; margin-left: 1px; }
+.summary-value.orange { color: #f5a623; }
+.summary-value.green  { color: #30d158; }
+
+.cal-card {
+  background: #1c1c1e; border: 1px solid #2c2c2e;
+  border-radius: 14px; padding: 14px 12px; margin-bottom: 14px;
+}
+.cal-nav {
+  display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;
+}
+.cal-nav button {
+  background: #2c2c2e; border: 1px solid #3a3a3c; border-radius: 7px;
+  color: #fff; font-size: 1.1rem; width: 34px; height: 34px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.cal-nav button:active { background: #3a3a3c; }
+.cal-month { font-size: 1rem; font-weight: 700; }
+
+.cal-dow {
+  display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px;
+}
+.cal-dow span {
+  text-align: center; font-size: 0.67rem; color: #636366;
+  padding: 4px 0; font-weight: 600;
+}
+.cal-dow span:nth-child(7) { color: #f5a623; }
+.cal-dow span:nth-child(6) { color: #5589dd; }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+
+.cal-cell {
+  position: relative; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  height: 46px; border-radius: 10px;
+  cursor: pointer; user-select: none; transition: background 0.1s;
+}
+.cal-cell:active { background: #2c2c2e; }
+.cal-cell.empty  { cursor: default; pointer-events: none; }
+.cal-cell.future { opacity: 0.35; cursor: default; pointer-events: none; }
+
+.day-num { font-size: 0.87rem; font-weight: 600; line-height: 1; }
+
+.cal-cell.today .day-num {
+  background: #fff; color: #000; border-radius: 50%;
+  width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
+}
+.cal-cell.selected { background: #f5a623; border-radius: 10px; }
+.cal-cell.selected .day-num { color: #fff !important; background: transparent !important; }
+.cal-cell.today:not(.selected) .day-num { color: #000 !important; }
+.cal-cell.sat .day-num { color: #5589dd; }
+.cal-cell.sun .day-num { color: #f5a623; }
+
+.day-count {
+  font-size: 0.58rem; font-weight: 700; color: #30d158; margin-top: 1px; line-height: 1;
+}
+.cal-cell.selected .day-count { color: rgba(255,255,255,0.85); }
+
+/* ===== Day Entry Card ===== */
+.day-entry-card {
+  background: #1c1c1e; border: 1px solid #2c2c2e;
+  border-radius: 14px; padding: 14px; margin-bottom: 14px;
+}
+.entry-date-label {
+  font-size: 0.75rem; font-weight: 700; color: #8e8e93;
+  text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 14px;
+}
+
+.time-slots { display: flex; gap: 8px; margin-bottom: 12px; }
+.time-slot { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.time-icon  { font-size: 1.3rem; line-height: 1; }
+.time-label { font-size: 0.7rem; font-weight: 700; color: #8e8e93; }
+
+.squat-inp {
+  width: 100%; background: #2c2c2e; border: 1.5px solid #3a3a3c;
+  border-radius: 10px; color: #fff; font-size: 1.5rem; font-weight: 700;
+  text-align: center; padding: 10px 4px; outline: none;
+  -moz-appearance: textfield; transition: border-color 0.15s;
+}
+.squat-inp::-webkit-inner-spin-button,
+.squat-inp::-webkit-outer-spin-button { -webkit-appearance: none; }
+.squat-inp:focus { border-color: #f5a623; }
+.squat-inp::placeholder { color: #3a3a3c; font-size: 1rem; font-weight: 400; }
+
+.daily-total {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 10px 14px; background: #2d1f00; border: 1px solid #5a3d00;
+  border-radius: 10px; margin-bottom: 14px;
+}
+.daily-total-label { font-size: 0.82rem; color: #8e8e93; }
+.daily-total-value { font-size: 1.6rem; font-weight: 700; color: #f5a623; }
+.daily-total-unit  { font-size: 0.82rem; color: #8e8e93; }
+
+.weight-section { margin-bottom: 14px; }
+.weight-section-label {
+  font-size: 0.72rem; font-weight: 700; color: #8e8e93; margin-bottom: 8px;
+}
+.weight-row { display: flex; align-items: center; gap: 10px; }
+.weight-inp {
+  flex: 1; background: #2c2c2e; border: 1.5px solid #3a3a3c;
+  border-radius: 10px; color: #fff; font-size: 1.5rem; font-weight: 700;
+  text-align: center; padding: 10px; outline: none;
+  -moz-appearance: textfield; transition: border-color 0.15s;
+}
+.weight-inp::-webkit-inner-spin-button,
+.weight-inp::-webkit-outer-spin-button { -webkit-appearance: none; }
+.weight-inp:focus { border-color: #30d158; }
+.weight-inp::placeholder { color: #3a3a3c; font-size: 1rem; font-weight: 400; }
+.weight-unit { font-size: 0.95rem; font-weight: 700; color: #8e8e93; flex-shrink: 0; }
+
+.save-btn {
+  width: 100%; padding: 14px;
+  background: linear-gradient(135deg, #f5a623, #ff6b35);
+  border: none; border-radius: 12px;
+  color: #fff; font-size: 1rem; font-weight: 700; cursor: pointer;
+  transition: opacity 0.15s;
+}
+.save-btn:active { opacity: 0.8; }
+.save-btn.saved {
+  background: #30d158;
+}
+
+/* ===== Graph Screen ===== */
+.graph-body { padding: 14px 16px 24px; }
+
+.period-selector { display: flex; gap: 6px; margin-bottom: 14px; }
+.period-btn {
+  flex: 1; padding: 8px; background: #1c1c1e; border: 1.5px solid #3a3a3c;
+  border-radius: 8px; color: #8e8e93; font-size: 0.8rem; font-weight: 600;
+  cursor: pointer; text-align: center; transition: all 0.15s; user-select: none;
+}
+.period-btn.active { border-color: #f5a623; color: #f5a623; background: #2d1f00; }
+
+.chart-card {
+  background: #1c1c1e; border: 1px solid #2c2c2e;
+  border-radius: 14px; padding: 14px 14px 10px; margin-bottom: 12px; overflow: hidden;
+}
+.chart-title {
+  font-size: 0.78rem; font-weight: 700; color: #8e8e93; margin-bottom: 10px;
+}
+canvas#weightChart { display: block; width: 100%; border-radius: 4px; }
+
+.no-data-msg {
+  text-align: center; color: #636366; font-size: 0.85rem;
+  padding: 50px 0;
+}
+
+.weight-stats { display: flex; gap: 8px; margin-bottom: 12px; }
+.wstat-card {
+  flex: 1; background: #1c1c1e; border: 1px solid #2c2c2e;
+  border-radius: 12px; padding: 12px 8px; text-align: center;
+}
+.wstat-label { font-size: 0.6rem; color: #8e8e93; margin-bottom: 4px; }
+.wstat-value { font-size: 1.15rem; font-weight: 700; color: #fff; }
+.wstat-unit  { font-size: 0.6rem; color: #8e8e93; }
+
+.squat-stats-card {
+  background: #1c1c1e; border: 1px solid #2c2c2e;
+  border-radius: 14px; padding: 14px;
+}
+.squat-stats-title {
+  font-size: 0.78rem; font-weight: 700; color: #8e8e93; margin-bottom: 12px;
+}
+.squat-stat-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 0; border-bottom: 1px solid #2c2c2e;
+}
+.squat-stat-row:last-child { border-bottom: none; }
+.squat-stat-label { font-size: 0.85rem; color: #fff; }
+.squat-stat-value { font-size: 1rem; font-weight: 700; color: #f5a623; }
+</style>
+</head>
+<body>
+
+<!-- ===== Calendar Screen ===== -->
+<div class="screen active" id="screen-cal">
+  <div class="page-header">
+    <h1>🏋️ スクワットチャレンジ</h1>
+  </div>
+  <div class="cal-body">
+
+    <!-- 月間サマリー -->
+    <div class="month-summary">
+      <div class="summary-card">
+        <div class="summary-label">今月の合計</div>
+        <div>
+          <span class="summary-value orange" id="monthTotal">0</span>
+          <span class="summary-unit">回</span>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">達成日数</div>
+        <div>
+          <span class="summary-value green" id="monthDays">0</span>
+          <span class="summary-unit">日</span>
+        </div>
+      </div>
+      <div class="summary-card">
+        <div class="summary-label">継続中</div>
+        <div>
+          <span class="summary-value" id="streakCount">0</span>
+          <span class="summary-unit">日</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- カレンダー -->
+    <div class="cal-card">
+      <div class="cal-nav">
+        <button onclick="prevMonth()">‹</button>
+        <span class="cal-month" id="calMonth"></span>
+        <button onclick="nextMonth()">›</button>
+      </div>
+      <div class="cal-dow">
+        <span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span><span>日</span>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+
+    <!-- 選択日エントリー -->
+    <div class="day-entry-card">
+      <div class="entry-date-label" id="entryDateLabel">本日の記録</div>
+
+      <div class="time-slots">
+        <div class="time-slot">
+          <span class="time-icon">🌅</span>
+          <div class="time-label">朝</div>
+          <input class="squat-inp" type="number" inputmode="numeric" id="inpMorning"
+                 placeholder="0" min="0" max="9999" oninput="onSquatInput()">
+        </div>
+        <div class="time-slot">
+          <span class="time-icon">☀️</span>
+          <div class="time-label">昼</div>
+          <input class="squat-inp" type="number" inputmode="numeric" id="inpNoon"
+                 placeholder="0" min="0" max="9999" oninput="onSquatInput()">
+        </div>
+        <div class="time-slot">
+          <span class="time-icon">🌙</span>
+          <div class="time-label">夜</div>
+          <input class="squat-inp" type="number" inputmode="numeric" id="inpEvening"
+                 placeholder="0" min="0" max="9999" oninput="onSquatInput()">
+        </div>
+      </div>
+
+      <div class="daily-total">
+        <span class="daily-total-label">本日合計</span>
+        <span class="daily-total-value" id="dailyTotal">0</span>
+        <span class="daily-total-unit">回</span>
+      </div>
+
+      <div class="weight-section">
+        <div class="weight-section-label">⚖️ 体重</div>
+        <div class="weight-row">
+          <input class="weight-inp" type="number" inputmode="decimal" id="inpWeight"
+                 placeholder="00.0" min="0" max="999" step="0.1">
+          <span class="weight-unit">kg</span>
+        </div>
+      </div>
+
+      <button class="save-btn" id="saveBtn" onclick="saveDay()">保存する</button>
+    </div>
+
+  </div>
+</div>
+
+<!-- ===== Graph Screen ===== -->
+<div class="screen" id="screen-graph">
+  <div class="page-header">
+    <h1>📊 グラフ</h1>
+  </div>
+  <div class="graph-body">
+
+    <div class="period-selector">
+      <div class="period-btn active" onclick="setPeriod(30, this)">1ヶ月</div>
+      <div class="period-btn" onclick="setPeriod(90, this)">3ヶ月</div>
+      <div class="period-btn" onclick="setPeriod(0, this)">全期間</div>
+    </div>
+
+    <!-- 体重グラフ -->
+    <div class="chart-card">
+      <div class="chart-title">体重の推移 (kg)</div>
+      <canvas id="weightChart"></canvas>
+      <div class="no-data-msg" id="weightNoData">体重データがありません</div>
+    </div>
+
+    <!-- 体重統計 -->
+    <div class="weight-stats">
+      <div class="wstat-card">
+        <div class="wstat-label">最高</div>
+        <div><span class="wstat-value" id="wMax">—</span><span class="wstat-unit"> kg</span></div>
+      </div>
+      <div class="wstat-card">
+        <div class="wstat-label">最低</div>
+        <div><span class="wstat-value" id="wMin">—</span><span class="wstat-unit"> kg</span></div>
+      </div>
+      <div class="wstat-card">
+        <div class="wstat-label">平均</div>
+        <div><span class="wstat-value" id="wAvg">—</span><span class="wstat-unit"> kg</span></div>
+      </div>
+      <div class="wstat-card">
+        <div class="wstat-label">増減</div>
+        <div><span class="wstat-value" id="wDelta">—</span><span class="wstat-unit"> kg</span></div>
+      </div>
+    </div>
+
+    <!-- スクワット統計 -->
+    <div class="squat-stats-card">
+      <div class="squat-stats-title">スクワット統計</div>
+      <div class="squat-stat-row">
+        <span class="squat-stat-label">通算合計</span>
+        <span class="squat-stat-value" id="sqTotal">0 回</span>
+      </div>
+      <div class="squat-stat-row">
+        <span class="squat-stat-label">最高記録（1日）</span>
+        <span class="squat-stat-value" id="sqBest">0 回</span>
+      </div>
+      <div class="squat-stat-row">
+        <span class="squat-stat-label">最長連続記録</span>
+        <span class="squat-stat-value" id="sqStreak">0 日</span>
+      </div>
+      <div class="squat-stat-row">
+        <span class="squat-stat-label">記録した日数</span>
+        <span class="squat-stat-value" id="sqDays">0 日</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ===== Bottom Nav ===== -->
+<div class="bottom-nav">
+  <div class="nav-item active" id="nav-cal" onclick="switchTab('cal')">
+    <span class="nav-icon">📅</span>
+    <span>カレンダー</span>
+  </div>
+  <div class="nav-item" id="nav-graph" onclick="switchTab('graph')">
+    <span class="nav-icon">📈</span>
+    <span>グラフ</span>
+  </div>
+</div>
+
+<script>
+// ===== State =====
+var data = {};
+var selectedDate = todayStr();
+var calYear, calMonth;
+var graphPeriodDays = 30;
+
+(function init() {
+  var t = new Date();
+  calYear  = t.getFullYear();
+  calMonth = t.getMonth();
+  try { data = JSON.parse(localStorage.getItem('squat_challenge_v1') || '{}'); } catch(e) { data = {}; }
+  render();
+})();
+
+// ===== Helpers =====
+function todayStr() {
+  var d = new Date();
+  return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate());
+}
+
+function dateStr(d) {
+  return d.getFullYear() + '-' + p2(d.getMonth()+1) + '-' + p2(d.getDate());
+}
+
+function p2(n) { return n < 10 ? '0' + n : '' + n; }
+
+function dayLabel(ds) {
+  var d = new Date(ds + 'T00:00:00');
+  var days = ['日','月','火','水','木','金','土'];
+  return (d.getMonth()+1) + '月' + d.getDate() + '日（' + days[d.getDay()] + '）';
+}
+
+function getEntry(ds) {
+  return data[ds] || { morning: '', noon: '', evening: '', weight: '' };
+}
+
+function dayTotal(ds) {
+  var e = getEntry(ds);
+  return (parseInt(e.morning) || 0) + (parseInt(e.noon) || 0) + (parseInt(e.evening) || 0);
+}
+
+function saveData() {
+  try { localStorage.setItem('squat_challenge_v1', JSON.stringify(data)); } catch(e) {}
+}
+
+function toHalf(str) {
+  return String(str).replace(/[０-９]/g, function(c) {
+    return String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+  });
+}
+
+// ===== Tab Switching =====
+function switchTab(tab) {
+  document.getElementById('screen-cal').classList.toggle('active',   tab === 'cal');
+  document.getElementById('screen-graph').classList.toggle('active', tab === 'graph');
+  document.getElementById('nav-cal').classList.toggle('active',      tab === 'cal');
+  document.getElementById('nav-graph').classList.toggle('active',    tab === 'graph');
+  if (tab === 'graph') {
+    requestAnimationFrame(renderGraph);
+  }
+}
+
+// ===== Calendar =====
+function prevMonth() {
+  calMonth--;
+  if (calMonth < 0) { calMonth = 11; calYear--; }
+  renderCalendar();
+}
+
+function nextMonth() {
+  calMonth++;
+  if (calMonth > 11) { calMonth = 0; calYear++; }
+  renderCalendar();
+}
+
+function renderCalendar() {
+  document.getElementById('calMonth').textContent = calYear + '年' + (calMonth+1) + '月';
+
+  var firstDay = new Date(calYear, calMonth, 1).getDay();
+  var daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+  var offset = firstDay === 0 ? 6 : firstDay - 1;
+  var todayS = todayStr();
+  var todayDate = new Date(todayS + 'T00:00:00');
+  var html = '';
+
+  for (var j = 0; j < offset; j++) html += '<div class="cal-cell empty"></div>';
+
+  for (var d = 1; d <= daysInMonth; d++) {
+    var ds  = calYear + '-' + p2(calMonth + 1) + '-' + p2(d);
+    var dow = new Date(calYear, calMonth, d).getDay();
+    var cellDate = new Date(calYear, calMonth, d);
+    var isFuture = cellDate > todayDate;
+
+    var cls = 'cal-cell';
+    if (dow === 6) cls += ' sat';
+    if (dow === 0) cls += ' sun';
+    if (ds === todayS)      cls += ' today';
+    if (ds === selectedDate) cls += ' selected';
+    if (isFuture)            cls += ' future';
+
+    var total = dayTotal(ds);
+    var countHtml = total > 0
+      ? '<div class="day-count">' + total + '</div>'
+      : '';
+
+    html += '<div class="' + cls + '" onclick="selectDate(\'' + ds + '\')">'
+          + '<span class="day-num">' + d + '</span>'
+          + countHtml
+          + '</div>';
+  }
+
+  document.getElementById('calGrid').innerHTML = html;
+  renderMonthStats();
+}
+
+function selectDate(ds) {
+  selectedDate = ds;
+  renderCalendar();
+  renderDayEntry();
+}
+
+function renderMonthStats() {
+  var prefix = calYear + '-' + p2(calMonth + 1);
+  var total = 0, days = 0;
+
+  Object.keys(data).forEach(function(ds) {
+    if (ds.startsWith(prefix)) {
+      var t = dayTotal(ds);
+      if (t > 0) { total += t; days++; }
+    }
+  });
+
+  document.getElementById('monthTotal').textContent  = total.toLocaleString();
+  document.getElementById('monthDays').textContent   = days;
+  document.getElementById('streakCount').textContent = calcCurrentStreak();
+}
+
+function calcCurrentStreak() {
+  var streak = 0;
+  for (var i = 0; i < 365; i++) {
+    var d = new Date();
+    d.setDate(d.getDate() - i);
+    if (dayTotal(dateStr(d)) > 0) {
+      streak++;
+    } else if (i > 0) {
+      break;
+    }
+  }
+  return streak;
+}
+
+function calcMaxStreak() {
+  var dates = Object.keys(data)
+    .filter(function(ds) { return dayTotal(ds) > 0; })
+    .sort();
+  if (!dates.length) return 0;
+  var max = 1, cur = 1;
+  for (var i = 1; i < dates.length; i++) {
+    var prev = new Date(dates[i-1] + 'T00:00:00');
+    var curr = new Date(dates[i]   + 'T00:00:00');
+    if ((curr - prev) / 86400000 === 1) {
+      cur++;
+      if (cur > max) max = cur;
+    } else {
+      cur = 1;
+    }
+  }
+  return max;
+}
+
+// ===== Day Entry =====
+function renderDayEntry() {
+  var e = getEntry(selectedDate);
+  document.getElementById('entryDateLabel').textContent = dayLabel(selectedDate);
+  document.getElementById('inpMorning').value = e.morning !== '' ? e.morning : '';
+  document.getElementById('inpNoon').value    = e.noon    !== '' ? e.noon    : '';
+  document.getElementById('inpEvening').value = e.evening !== '' ? e.evening : '';
+  document.getElementById('inpWeight').value  = e.weight  !== '' ? e.weight  : '';
+  updateDailyTotal();
+}
+
+function onSquatInput() {
+  updateDailyTotal();
+}
+
+function updateDailyTotal() {
+  var m  = parseInt(document.getElementById('inpMorning').value) || 0;
+  var n  = parseInt(document.getElementById('inpNoon').value)    || 0;
+  var ev = parseInt(document.getElementById('inpEvening').value) || 0;
+  document.getElementById('dailyTotal').textContent = (m + n + ev).toLocaleString();
+}
+
+function saveDay() {
+  var m  = toHalf(document.getElementById('inpMorning').value);
+  var n  = toHalf(document.getElementById('inpNoon').value);
+  var ev = toHalf(document.getElementById('inpEvening').value);
+  var w  = toHalf(document.getElementById('inpWeight').value);
+
+  var morning = m  ? Math.max(0, parseInt(m))      : '';
+  var noon    = n  ? Math.max(0, parseInt(n))      : '';
+  var evening = ev ? Math.max(0, parseInt(ev))     : '';
+  var weight  = w  ? Math.max(0, parseFloat(w))    : '';
+
+  if (morning === '' && noon === '' && evening === '' && weight === '') {
+    delete data[selectedDate];
+  } else {
+    data[selectedDate] = { morning: morning, noon: noon, evening: evening, weight: weight };
+  }
+
+  saveData();
+  renderCalendar();
+  renderDayEntry();
+
+  var btn = document.getElementById('saveBtn');
+  btn.textContent = '✓ 保存しました';
+  btn.classList.add('saved');
+  setTimeout(function() {
+    btn.textContent = '保存する';
+    btn.classList.remove('saved');
+  }, 1400);
+}
+
+// ===== Graph =====
+function setPeriod(days, btn) {
+  graphPeriodDays = days;
+  document.querySelectorAll('.period-btn').forEach(function(b) { b.classList.remove('active'); });
+  btn.classList.add('active');
+  renderGraph();
+}
+
+function renderGraph() {
+  renderWeightChart();
+  renderSquatStats();
+}
+
+function getWeightPoints() {
+  var cutoffStr = null;
+  if (graphPeriodDays > 0) {
+    var cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - graphPeriodDays);
+    cutoffStr = dateStr(cutoff);
+  }
+
+  return Object.keys(data)
+    .filter(function(ds) {
+      var w = data[ds].weight;
+      if (w === '' || w === null || w === undefined) return false;
+      if (cutoffStr && ds < cutoffStr) return false;
+      return true;
+    })
+    .sort()
+    .map(function(ds) {
+      return { date: ds, weight: parseFloat(data[ds].weight) };
+    })
+    .filter(function(p) { return !isNaN(p.weight) && p.weight > 0; });
+}
+
+function renderWeightChart() {
+  var points  = getWeightPoints();
+  var canvas  = document.getElementById('weightChart');
+  var noData  = document.getElementById('weightNoData');
+
+  if (!points.length) {
+    canvas.style.display = 'none';
+    noData.style.display = 'block';
+    ['wMax','wMin','wAvg','wDelta'].forEach(function(id) {
+      document.getElementById(id).textContent = '—';
+      document.getElementById(id).style.color = '#fff';
+    });
+    return;
+  }
+
+  canvas.style.display = 'block';
+  noData.style.display = 'none';
+
+  // Stats
+  var weights = points.map(function(p) { return p.weight; });
+  var wMax = Math.max.apply(null, weights);
+  var wMin = Math.min.apply(null, weights);
+  var wAvg = weights.reduce(function(a,b) { return a+b; }, 0) / weights.length;
+  var wDelta = weights[weights.length-1] - weights[0];
+
+  document.getElementById('wMax').textContent = wMax.toFixed(1);
+  document.getElementById('wMin').textContent = wMin.toFixed(1);
+  document.getElementById('wAvg').textContent = wAvg.toFixed(1);
+  var deltaEl = document.getElementById('wDelta');
+  deltaEl.textContent = (wDelta >= 0 ? '+' : '') + wDelta.toFixed(1);
+  deltaEl.style.color = wDelta > 0.05 ? '#ff453a' : (wDelta < -0.05 ? '#30d158' : '#fff');
+
+  // Canvas sizing
+  var dpr  = window.devicePixelRatio || 1;
+  var wrap = canvas.parentElement;
+  var W    = wrap.clientWidth - 28;
+  var H    = 200;
+
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+
+  var ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+
+  var pad = { top: 16, right: 16, bottom: 32, left: 46 };
+  var cW = W - pad.left - pad.right;
+  var cH = H - pad.top  - pad.bottom;
+
+  // Y range
+  var range = wMax - wMin;
+  var yPad  = range < 0.5 ? 1 : range * 0.25;
+  var yMin  = wMin - yPad;
+  var yMax  = wMax + yPad;
+
+  function xPos(i) {
+    return pad.left + (points.length === 1 ? cW / 2 : i / (points.length - 1) * cW);
+  }
+  function yPos(val) {
+    return pad.top + (1 - (val - yMin) / (yMax - yMin)) * cH;
+  }
+
+  // Background
+  ctx.fillStyle = '#1c1c1e';
+  ctx.fillRect(0, 0, W, H);
+
+  // Grid & Y labels
+  var gridCount = 4;
+  ctx.lineWidth = 1;
+  for (var g = 0; g <= gridCount; g++) {
+    var gy   = pad.top + (g / gridCount) * cH;
+    var yVal = yMax - (g / gridCount) * (yMax - yMin);
+    ctx.strokeStyle = '#2c2c2e';
+    ctx.beginPath();
+    ctx.moveTo(pad.left, gy);
+    ctx.lineTo(W - pad.right, gy);
+    ctx.stroke();
+    ctx.fillStyle = '#636366';
+    ctx.font = '10px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(yVal.toFixed(1), pad.left - 5, gy + 4);
+  }
+
+  if (points.length === 1) {
+    // Single point
+    ctx.fillStyle = '#f5a623';
+    ctx.beginPath();
+    ctx.arc(xPos(0), yPos(points[0].weight), 5, 0, Math.PI * 2);
+    ctx.fill();
+    drawXLabels(ctx, points, xPos, H, pad);
+    return;
+  }
+
+  // Gradient fill
+  var grad = ctx.createLinearGradient(0, pad.top, 0, H - pad.bottom);
+  grad.addColorStop(0, 'rgba(245,166,35,0.3)');
+  grad.addColorStop(1, 'rgba(245,166,35,0)');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(xPos(0), yPos(points[0].weight));
+  for (var i = 1; i < points.length; i++) ctx.lineTo(xPos(i), yPos(points[i].weight));
+  ctx.lineTo(xPos(points.length - 1), H - pad.bottom);
+  ctx.lineTo(xPos(0), H - pad.bottom);
+  ctx.closePath();
+  ctx.fill();
+
+  // Line
+  ctx.strokeStyle = '#f5a623';
+  ctx.lineWidth   = 2.5;
+  ctx.lineJoin    = 'round';
+  ctx.lineCap     = 'round';
+  ctx.beginPath();
+  ctx.moveTo(xPos(0), yPos(points[0].weight));
+  for (var i = 1; i < points.length; i++) ctx.lineTo(xPos(i), yPos(points[i].weight));
+  ctx.stroke();
+
+  // Dots
+  for (var i = 0; i < points.length; i++) {
+    var x = xPos(i), y = yPos(points[i].weight);
+    ctx.fillStyle = '#f5a623';
+    ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1c1c1e';
+    ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  drawXLabels(ctx, points, xPos, H, pad);
+}
+
+function drawXLabels(ctx, points, xPos, H, pad) {
+  ctx.fillStyle  = '#636366';
+  ctx.font       = '10px -apple-system, BlinkMacSystemFont, sans-serif';
+  ctx.textAlign  = 'center';
+
+  var maxLabels = 6;
+  var step = Math.max(1, Math.ceil(points.length / maxLabels));
+  var drawn = {};
+
+  for (var i = 0; i < points.length; i += step) {
+    var d = new Date(points[i].date + 'T00:00:00');
+    var label = (d.getMonth()+1) + '/' + d.getDate();
+    var x = xPos(i);
+    if (!drawn[Math.round(x)]) {
+      ctx.fillText(label, x, H - pad.bottom + 16);
+      drawn[Math.round(x)] = true;
+    }
+  }
+  // Always show last
+  if (points.length > 1) {
+    var last = points[points.length - 1];
+    var d = new Date(last.date + 'T00:00:00');
+    var label = (d.getMonth()+1) + '/' + d.getDate();
+    var x = xPos(points.length - 1);
+    if (!drawn[Math.round(x)]) ctx.fillText(label, x, H - pad.bottom + 16);
+  }
+}
+
+function renderSquatStats() {
+  var allDates = Object.keys(data).filter(function(ds) { return dayTotal(ds) > 0; });
+  var total = 0, best = 0;
+  allDates.forEach(function(ds) {
+    var t = dayTotal(ds);
+    total += t;
+    if (t > best) best = t;
+  });
+  document.getElementById('sqTotal').textContent  = total.toLocaleString() + ' 回';
+  document.getElementById('sqBest').textContent   = best.toLocaleString()  + ' 回';
+  document.getElementById('sqStreak').textContent = calcMaxStreak()         + ' 日';
+  document.getElementById('sqDays').textContent   = allDates.length         + ' 日';
+}
+
+// ===== Boot =====
+function render() {
+  renderCalendar();
+  renderDayEntry();
+}
+
+render();
+</script>
+</body>
+</html>
